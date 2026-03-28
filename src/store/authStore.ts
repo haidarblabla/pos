@@ -1524,13 +1524,15 @@ export const useAuthStore = create<AuthState>()(
           updatedAt: now,
         };
         
+        const demoPassword = `Demo-${Math.random().toString(36).substring(2, 6)}-${Math.floor(1000 + Math.random() * 9000)}`;
+
         const demoOwner: CloudUser = {
           id: ownerId,
           businessId,
           username: 'demo_owner',
           name: 'Pak Demo (Owner)',
           email: 'owner@demo.com',
-          password: 'Demo1234',
+          password: demoPassword,
           role: 'owner',
           isActive: true,
           emailVerified: true,
@@ -1544,7 +1546,7 @@ export const useAuthStore = create<AuthState>()(
           username: 'demo_kasir',
           name: 'Kasir Demo',
           email: 'kasir@demo.com',
-          password: 'Demo1234',
+          password: demoPassword,
           role: 'cashier',
           isActive: true,
           emailVerified: true,
