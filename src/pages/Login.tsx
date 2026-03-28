@@ -40,12 +40,21 @@ export default function Login() {
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   
+  const [verificationInProgress, setVerificationInProgress] = useState(false);
+  const [verificationResult, setVerificationResult] = useState<{success: boolean, message?: string} | null>(null);
+
   // Password Reset
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
   const [resetError, setResetError] = useState('');
+
+  const [resetToken, setResetToken] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [resetActionLoading, setResetActionLoading] = useState(false);
+  const [resetActionResult, setResetActionResult] = useState<{success: boolean, message?: string} | null>(null);
   
   // Real-time validation
   const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
@@ -71,14 +80,41 @@ export default function Login() {
     checkEmailAvailable,
     initDemoData,
     deviceName,
+    verifyEmail,
+    resetPassword,
   } = useAuthStore();
   
   const { initializeDemo } = useStore();
 
-  // Initialize demo data on mount
+  // Initialize demo data on mount and check URL params
   useEffect(() => {
     initDemoData();
-  }, [initDemoData]);
+
+    // Check for tokens in URL
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('token');
+
+    if (token) {
+      if (window.location.pathname === '/verify') {
+        setVerificationInProgress(true);
+        // Clean URL
+        window.history.replaceState({}, document.title, '/');
+
+        setTimeout(() => {
+          const result = verifyEmail(token);
+          setVerificationResult({
+            success: result.success,
+            message: result.success ? 'Email berhasil diverifikasi! Silakan login.' : result.error
+          });
+          setVerificationInProgress(false);
+        }, 800);
+      } else if (window.location.pathname === '/reset-password') {
+        setResetToken(token);
+        // Clean URL
+        window.history.replaceState({}, document.title, '/');
+      }
+    }
+  }, [initDemoData, verifyEmail]);
 
   // Check pending verification
   useEffect(() => {
@@ -300,7 +336,155 @@ export default function Login() {
     }, 100);
   };
 
+  const handlePerformResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetToken) return;
+
+    setResetActionResult(null);
+
+    if (newPassword !== confirmNewPassword) {
+      setResetActionResult({ success: false, message: 'Konfirmasi password tidak cocok' });
+      return;
+    }
+
+    setResetActionLoading(true);
+    await new Promise(resolve => setTimeout(resolve, 800));
+
+    const result = resetPassword(resetToken, newPassword);
+    setResetActionResult({
+      success: result.success,
+      message: result.success ? 'Password berhasil direset! Silakan login.' : result.error
+    });
+    setResetActionLoading(false);
+  };
+
   const registeredUsers = cloudData.users.filter(u => u.emailVerified);
+
+  // Email Verification Process Screen (from Link)
+  if (verificationInProgress || verificationResult) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-md">
+          <div className="bg-white rounded-2xl shadow-xl p-8 text-center">
+            {verificationInProgress ? (
+              <>
+                <RefreshCw className="w-12 h-12 text-blue-500 animate-spin mx-auto mb-4" />
+                <h2 className="text-2xl font-bold text-slate-800 mb-2">Memverifikasi Email...</h2>
+                <p className="text-slate-600">Mohon tunggu sebentar.</p>
+              </>
+            ) : verificationResult?.success ? (
+              <>
+                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Check className="w-8 h-8 text-green-600" />
+                </div>
+                <h2 className="text-2xl font-bold text-slate-800 mb-2">Verifikasi Berhasil</h2>
+                <p className="text-slate-600 mb-6">{verificationResult.message}</p>
+                <Button onClick={() => setVerificationResult(null)} className="w-full">
+                  Kembali ke Login
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <AlertCircle className="w-8 h-8 text-red-600" />
+                </div>
+                <h2 className="text-2xl font-bold text-slate-800 mb-2">Verifikasi Gagal</h2>
+                <p className="text-slate-600 mb-6">{verificationResult?.message}</p>
+                <Button onClick={() => setVerificationResult(null)} className="w-full">
+                  Kembali ke Login
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Reset Password Action Screen (from Link)
+  if (resetToken) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-md">
+          <div className="bg-white rounded-2xl shadow-xl p-8">
+            <div className="text-center mb-6">
+              <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Shield className="w-8 h-8 text-blue-600" />
+              </div>
+              <h2 className="text-2xl font-bold text-slate-800">Buat Password Baru</h2>
+              <p className="text-slate-600 mt-2">Masukkan password baru Anda.</p>
+            </div>
+
+            {resetActionResult?.success ? (
+              <div className="text-center">
+                <div className="p-4 rounded-lg bg-green-50 border border-green-200 text-green-700 mb-6">
+                  {resetActionResult.message}
+                </div>
+                <Button onClick={() => { setResetToken(null); setResetActionResult(null); }} className="w-full">
+                  Kembali ke Login
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handlePerformResetPassword} className="space-y-4">
+                {resetActionResult && !resetActionResult.success && (
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{resetActionResult.message}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Password Baru</label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Min 8 karakter"
+                      className="w-full px-4 py-3 pr-12 rounded-xl border border-slate-200 focus:border-slate-400 focus:ring-2 focus:ring-slate-200 outline-none transition-all"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    >
+                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Konfirmasi Password</label>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Ulangi password"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-slate-400 focus:ring-2 focus:ring-slate-200 outline-none transition-all"
+                    required
+                  />
+                </div>
+
+                <Button type="submit" className="w-full" disabled={resetActionLoading}>
+                  {resetActionLoading ? (
+                    <span className="flex items-center justify-center gap-2">
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      Menyimpan...
+                    </span>
+                  ) : 'Simpan Password Baru'}
+                </Button>
+
+                <Button type="button" variant="outline" onClick={() => setResetToken(null)} className="w-full mt-2">
+                  Batal
+                </Button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Forgot Password Modal
   if (showForgotPassword) {

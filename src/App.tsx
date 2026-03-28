@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useStore } from './store';
 import { useAuthStore } from './store/authStore';
 import { Layout } from './components/Layout';
@@ -16,7 +17,19 @@ import { Settings } from './pages/Settings';
 
 export default function App() {
   const { currentPage } = useStore();
-  const { currentUser, currentBusiness } = useAuthStore();
+  const { currentUser, currentBusiness, refreshSession } = useAuthStore();
+
+  // On mount and periodically, ensure session is valid.
+  useEffect(() => {
+    refreshSession();
+
+    // Check every minute
+    const interval = setInterval(() => {
+      refreshSession();
+    }, 60000);
+
+    return () => clearInterval(interval);
+  }, [refreshSession]);
 
   // Show login if no user or no business
   if (!currentUser || !currentBusiness) {

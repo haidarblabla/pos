@@ -256,17 +256,7 @@ const getSimulatedLocation = (): string => {
   return locations[Math.floor(Math.random() * locations.length)];
 };
 
-// Simulate sending email (in production, this would be an API call)
-const simulateSendEmail = async (to: string, subject: string, body: string): Promise<boolean> => {
-  console.log('📧 [EMAIL SIMULATION]');
-  console.log(`To: ${to}`);
-  console.log(`Subject: ${subject}`);
-  console.log(`Body: ${body}`);
-  console.log('---');
-  // Simulate network delay
-  await new Promise(resolve => setTimeout(resolve, 500));
-  return true;
-};
+import { sendEmail } from '../utils/emailService';
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -335,7 +325,8 @@ export const useAuthStore = create<AuthState>()(
 
       checkUsernameAvailable: (username: string, excludeUserId?: string) => {
         const { cloudData } = get();
-        const normalizedUsername = username.toLowerCase();
+        if (!username) return false;
+        const normalizedUsername = username.trim().toLowerCase();
         return !cloudData.users.some(
           u => u.username.toLowerCase() === normalizedUsername && u.id !== excludeUserId
         );
@@ -343,7 +334,8 @@ export const useAuthStore = create<AuthState>()(
 
       checkEmailAvailable: (email: string, excludeUserId?: string) => {
         const { cloudData } = get();
-        const normalizedEmail = email.toLowerCase();
+        if (!email) return false;
+        const normalizedEmail = email.trim().toLowerCase();
         return !cloudData.users.some(
           u => u.email.toLowerCase() === normalizedEmail && u.id !== excludeUserId
         );
@@ -442,13 +434,13 @@ export const useAuthStore = create<AuthState>()(
           status: 'pending',
         };
         
-        // Send verification email (simulated)
+        // Send verification email
         const verificationLink = `${window.location.origin}/verify?token=${verificationToken}`;
-        simulateSendEmail(
-          user.email,
-          'Verifikasi Email - WarungKu',
-          `Halo ${user.name},\n\nSelamat datang di WarungKu!\n\nKlik link berikut untuk verifikasi email Anda:\n${verificationLink}\n\nLink ini berlaku selama 24 jam.\n\nJika Anda tidak mendaftar di WarungKu, abaikan email ini.\n\nSalam,\nTim WarungKu`
-        );
+        sendEmail({
+          to: user.email,
+          subject: 'Verifikasi Email - WarungKu',
+          body: `Halo ${user.name},\n\nSelamat datang di WarungKu!\n\nKlik link berikut untuk verifikasi email Anda:\n${verificationLink}\n\nLink ini berlaku selama 24 jam.\n\nJika Anda tidak mendaftar di WarungKu, abaikan email ini.\n\nSalam,\nTim WarungKu`
+        });
         
         // Add audit log
         const auditLog: AuditLog = {
@@ -492,7 +484,7 @@ export const useAuthStore = create<AuthState>()(
         }
         
         // Check if expired
-        if (new Date(verification.expiresAt) < new Date()) {
+        if (new Date(verification.expiresAt).getTime() < Date.now()) {
           set({
             cloudData: {
               ...cloudData,
@@ -581,11 +573,11 @@ export const useAuthStore = create<AuthState>()(
         
         // Send verification email
         const verificationLink = `${window.location.origin}/verify?token=${newToken}`;
-        simulateSendEmail(
-          user.email,
-          'Verifikasi Email - WarungKu',
-          `Halo ${user.name},\n\nKlik link berikut untuk verifikasi email Anda:\n${verificationLink}\n\nLink ini berlaku selama 24 jam.\n\nSalam,\nTim WarungKu`
-        );
+        sendEmail({
+          to: user.email,
+          subject: 'Verifikasi Email - WarungKu',
+          body: `Halo ${user.name},\n\nKlik link berikut untuk verifikasi email Anda:\n${verificationLink}\n\nLink ini berlaku selama 24 jam.\n\nSalam,\nTim WarungKu`
+        });
         
         set({
           cloudData: {
@@ -603,13 +595,17 @@ export const useAuthStore = create<AuthState>()(
       login: (usernameOrEmail, password) => {
         const { cloudData, deviceId, deviceName } = get();
         
+        // Clean up expired sessions first (globally)
+        const nowMs = Date.now();
+        const activeSessions = cloudData.sessions.filter(s => new Date(s.expiresAt).getTime() > nowMs && s.isActive);
+
         // Find user by username or email
         const normalizedInput = usernameOrEmail.toLowerCase().trim();
         const user = cloudData.users.find(
-          u => (u.username.toLowerCase() === normalizedInput || u.email.toLowerCase() === normalizedInput) && u.password === password
+          u => (u.username.toLowerCase() === normalizedInput || u.email.toLowerCase() === normalizedInput)
         );
         
-        if (!user) {
+        if (!user || user.password !== password) {
           return { success: false, error: 'Username/email atau password salah' };
         }
         
@@ -634,11 +630,11 @@ export const useAuthStore = create<AuthState>()(
         const location = getSimulatedLocation();
         
         // Check if there's existing session for this device
-        let session = cloudData.sessions.find(
+        let session = activeSessions.find(
           s => s.userId === user.id && s.deviceId === deviceId && s.isActive
         );
         
-        let updatedSessions = cloudData.sessions;
+        let updatedSessions = activeSessions;
         
         if (session) {
           // Update existing session
@@ -647,7 +643,7 @@ export const useAuthStore = create<AuthState>()(
             lastActiveAt: now,
             expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           };
-          updatedSessions = cloudData.sessions.map(s => s.id === session!.id ? session! : s);
+          updatedSessions = updatedSessions.map(s => s.id === session!.id ? session! : s);
         } else {
           // Create new session
           session = {
@@ -666,7 +662,7 @@ export const useAuthStore = create<AuthState>()(
             createdAt: now,
             expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           };
-          updatedSessions = [...cloudData.sessions, session];
+          updatedSessions = [...updatedSessions, session];
         }
         
         // Create login notification
@@ -683,11 +679,11 @@ export const useAuthStore = create<AuthState>()(
         };
         
         // Send login notification email
-        simulateSendEmail(
-          user.email,
-          'Login Baru Terdeteksi - WarungKu',
-          `Halo ${user.name},\n\nAkun Anda baru saja login dari perangkat baru:\n\nPerangkat: ${deviceName}\nBrowser: ${getBrowser()}\nIP Address: ${ipAddress}\nLokasi: ${location}\nWaktu: ${new Date(now).toLocaleString('id-ID')}\n\nJika ini bukan Anda, segera ubah password Anda dan hubungi tim support.\n\nSalam,\nTim WarungKu`
-        );
+        sendEmail({
+          to: user.email,
+          subject: 'Login Baru Terdeteksi - WarungKu',
+          body: `Halo ${user.name},\n\nAkun Anda baru saja login dari perangkat baru:\n\nPerangkat: ${deviceName}\nBrowser: ${getBrowser()}\nIP Address: ${ipAddress}\nLokasi: ${location}\nWaktu: ${new Date(now).toLocaleString('id-ID')}\n\nJika ini bukan Anda, segera ubah password Anda dan hubungi tim support.\n\nSalam,\nTim WarungKu`
+        });
         
         // Create audit log
         const auditLog: AuditLog = {
@@ -884,11 +880,11 @@ export const useAuthStore = create<AuthState>()(
         
         // Send reset email
         const resetLink = `${window.location.origin}/reset-password?token=${resetToken}`;
-        simulateSendEmail(
-          user.email,
-          'Reset Password - WarungKu',
-          `Halo ${user.name},\n\nAnda telah meminta reset password.\n\nKlik link berikut untuk reset password:\n${resetLink}\n\nLink ini berlaku selama 1 jam.\n\nJika Anda tidak meminta reset password, abaikan email ini.\n\nSalam,\nTim WarungKu`
-        );
+        sendEmail({
+          to: user.email,
+          subject: 'Reset Password - WarungKu',
+          body: `Halo ${user.name},\n\nAnda telah meminta reset password.\n\nKlik link berikut untuk reset password:\n${resetLink}\n\nLink ini berlaku selama 1 jam.\n\nJika Anda tidak meminta reset password, abaikan email ini.\n\nSalam,\nTim WarungKu`
+        });
         
         set({
           cloudData: {
@@ -913,7 +909,7 @@ export const useAuthStore = create<AuthState>()(
         
         // Find user with reset token
         const user = cloudData.users.find(
-          u => u.passwordResetToken === token && u.passwordResetExpires && new Date(u.passwordResetExpires) > new Date()
+          u => u.passwordResetToken === token && u.passwordResetExpires && new Date(u.passwordResetExpires).getTime() > Date.now()
         );
         
         if (!user) {
@@ -964,11 +960,11 @@ export const useAuthStore = create<AuthState>()(
         });
         
         // Send confirmation email
-        simulateSendEmail(
-          user.email,
-          'Password Berhasil Diubah - WarungKu',
-          `Halo ${user.name},\n\nPassword Anda telah berhasil diubah.\n\nJika Anda tidak melakukan ini, segera hubungi tim support.\n\nSalam,\nTim WarungKu`
-        );
+        sendEmail({
+          to: user.email,
+          subject: 'Password Berhasil Diubah - WarungKu',
+          body: `Halo ${user.name},\n\nPassword Anda telah berhasil diubah.\n\nJika Anda tidak melakukan ini, segera hubungi tim support.\n\nSalam,\nTim WarungKu`
+        });
         
         return { success: true };
       },
@@ -1030,11 +1026,11 @@ export const useAuthStore = create<AuthState>()(
         });
         
         // Send notification email
-        simulateSendEmail(
-          user.email,
-          'Password Berhasil Diubah - WarungKu',
-          `Halo ${user.name},\n\nPassword Anda telah berhasil diubah.\n\nJika Anda tidak melakukan ini, segera hubungi tim support.\n\nSalam,\nTim WarungKu`
-        );
+        sendEmail({
+          to: user.email,
+          subject: 'Password Berhasil Diubah - WarungKu',
+          body: `Halo ${user.name},\n\nPassword Anda telah berhasil diubah.\n\nJika Anda tidak melakukan ini, segera hubungi tim support.\n\nSalam,\nTim WarungKu`
+        });
         
         return { success: true };
       },
@@ -1123,11 +1119,11 @@ export const useAuthStore = create<AuthState>()(
         
         // Send verification email
         const verificationLink = `${window.location.origin}/verify?token=${verificationToken}`;
-        simulateSendEmail(
-          newUser.email,
-          'Verifikasi Email - WarungKu',
-          `Halo ${newUser.name},\n\nAnda telah didaftarkan sebagai ${newUser.role === 'owner' ? 'Pemilik' : 'Kasir'} di ${currentBusiness.name}.\n\nKlik link berikut untuk verifikasi email dan aktivasi akun:\n${verificationLink}\n\nUsername: ${newUser.username}\nPassword: (yang diberikan oleh admin)\n\nLink ini berlaku selama 24 jam.\n\nSalam,\nTim WarungKu`
-        );
+        sendEmail({
+          to: newUser.email,
+          subject: 'Verifikasi Email - WarungKu',
+          body: `Halo ${newUser.name},\n\nAnda telah didaftarkan sebagai ${newUser.role === 'owner' ? 'Pemilik' : 'Kasir'} di ${currentBusiness.name}.\n\nKlik link berikut untuk verifikasi email dan aktivasi akun:\n${verificationLink}\n\nUsername: ${newUser.username}\nPassword: (yang diberikan oleh admin)\n\nLink ini berlaku selama 24 jam.\n\nSalam,\nTim WarungKu`
+        });
         
         set({
           cloudData: {
@@ -1235,11 +1231,11 @@ export const useAuthStore = create<AuthState>()(
         // Send verification email if email changed
         if (needsReverification && verificationToken) {
           const verificationLink = `${window.location.origin}/verify?token=${verificationToken}`;
-          simulateSendEmail(
-            updatedUser.email,
-            'Verifikasi Email Baru - WarungKu',
-            `Halo ${updatedUser.name},\n\nEmail Anda telah diubah. Klik link berikut untuk verifikasi:\n${verificationLink}\n\nLink ini berlaku selama 24 jam.\n\nSalam,\nTim WarungKu`
-          );
+          sendEmail({
+            to: updatedUser.email,
+            subject: 'Verifikasi Email Baru - WarungKu',
+            body: `Halo ${updatedUser.name},\n\nEmail Anda telah diubah. Klik link berikut untuk verifikasi:\n${verificationLink}\n\nLink ini berlaku selama 24 jam.\n\nSalam,\nTim WarungKu`
+          });
         }
         
         return { success: true };
@@ -1307,9 +1303,15 @@ export const useAuthStore = create<AuthState>()(
 
       // Refresh current session
       refreshSession: () => {
-        const { cloudData, currentSession } = get();
+        const { cloudData, currentSession, currentUser } = get();
         
-        if (currentSession) {
+        if (currentSession && currentUser) {
+          // Check if session has expired or user was deactivated
+          if (new Date(currentSession.expiresAt).getTime() < Date.now() || !currentSession.isActive || !currentUser.isActive) {
+            get().logout();
+            return;
+          }
+
           const now = new Date().toISOString();
           const updatedSession = {
             ...currentSession,
