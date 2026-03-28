@@ -257,12 +257,7 @@ const getSimulatedLocation = (): string => {
 };
 
 // Simulate sending email (in production, this would be an API call)
-const simulateSendEmail = async (to: string, subject: string, body: string): Promise<boolean> => {
-  console.log('📧 [EMAIL SIMULATION]');
-  console.log(`To: ${to}`);
-  console.log(`Subject: ${subject}`);
-  console.log(`Body: ${body}`);
-  console.log('---');
+const simulateSendEmail = async (_to: string, _subject: string, _body: string): Promise<boolean> => {
   // Simulate network delay
   await new Promise(resolve => setTimeout(resolve, 500));
   return true;
