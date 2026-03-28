@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 import { useStore } from '../store';
@@ -34,6 +34,25 @@ export function Transactions() {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
+  // Group transaction items by transactionId for faster lookup
+  const itemsByTransactionId = useMemo(() => {
+    const map = new Map<string, typeof transactionItems>();
+    transactionItems.forEach((item) => {
+      const existing = map.get(item.transactionId) || [];
+      map.set(item.transactionId, [...existing, item]);
+    });
+    return map;
+  }, [transactionItems]);
+
+  // Group payments by transactionId for faster lookup
+  const paymentsByTransactionId = useMemo(() => {
+    const map = new Map<string, typeof payments[0]>();
+    payments.forEach((payment) => {
+      map.set(payment.transactionId, payment);
+    });
+    return map;
+  }, [payments]);
+
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('id-ID', {
       style: 'currency',
@@ -43,16 +62,18 @@ export function Transactions() {
   };
 
   // Filter transactions
-  const filteredTransactions = transactions
-    .filter((t) => {
-      const matchesDate = t.date === selectedDate;
-      const matchesSearch = t.transactionNumber.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
-      const payment = payments.find((p) => p.transactionId === t.id);
-      const matchesPayment = filterPayment === 'all' || payment?.method === filterPayment;
-      return matchesDate && matchesSearch && matchesStatus && matchesPayment;
-    })
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const filteredTransactions = useMemo(() => {
+    return transactions
+      .filter((t) => {
+        const matchesDate = t.date === selectedDate;
+        const matchesSearch = t.transactionNumber.toLowerCase().includes(searchQuery.toLowerCase());
+        const matchesStatus = filterStatus === 'all' || t.status === filterStatus;
+        const payment = paymentsByTransactionId.get(t.id);
+        const matchesPayment = filterPayment === 'all' || payment?.method === filterPayment;
+        return matchesDate && matchesSearch && matchesStatus && matchesPayment;
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [transactions, selectedDate, searchQuery, filterStatus, filterPayment, paymentsByTransactionId]);
 
   const handleCancelTransaction = () => {
     if (!cancellingId || !cancelReason) return;
@@ -172,8 +193,8 @@ export function Transactions() {
         ) : (
           <div className="divide-y divide-slate-100">
             {filteredTransactions.map((transaction) => {
-              const items = transactionItems.filter((ti) => ti.transactionId === transaction.id);
-              const payment = payments.find((p) => p.transactionId === transaction.id);
+              const items = itemsByTransactionId.get(transaction.id) || [];
+              const payment = paymentsByTransactionId.get(transaction.id);
               const isExpanded = expandedId === transaction.id;
 
               return (
