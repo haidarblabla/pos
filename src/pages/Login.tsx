@@ -292,11 +292,19 @@ export default function Login() {
   };
 
   const handleStartDemo = () => {
+    // Call initDemoData directly from store to ensure it's initialized
+    useAuthStore.getState().initDemoData();
     initializeDemo();
+
+    // Get the latest cloudData from store to avoid stale state from hook
+    const latestCloudData = useAuthStore.getState().cloudData;
+    const demoUser = latestCloudData.users.find(u => u.username === 'demo_owner');
+    const demoPassword = demoUser?.password || '';
+
     setLoginInput('demo_owner');
-    setLoginPassword('Demo1234');
+    setLoginPassword(demoPassword);
     setTimeout(() => {
-      login('demo_owner', 'Demo1234');
+      login('demo_owner', demoPassword);
     }, 100);
   };
 
@@ -998,7 +1006,7 @@ export default function Login() {
                     </button>
                   ))}
                   <p className="text-xs text-slate-400 text-center pt-2">
-                    Klik untuk auto-fill username. Password demo: Demo1234
+                    Klik untuk auto-fill username. Password demo: {cloudData.users.find(u => u.username === 'demo_owner')?.password || '(Gunakan tombol Mulai Demo)'}
                   </p>
                 </div>
               )}
