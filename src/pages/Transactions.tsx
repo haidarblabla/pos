@@ -122,9 +122,15 @@ export function Transactions() {
   };
 
   // Calculate totals
-  const completedTransactions = filteredTransactions.filter((t) => t.status === 'completed');
-  const totalRevenue = completedTransactions.reduce((sum, t) => sum + t.total, 0);
-  const totalTransactions = completedTransactions.length;
+  let totalRevenue = 0;
+  let totalTransactions = 0;
+  for (let i = 0; i < filteredTransactions.length; i++) {
+    const t = filteredTransactions[i];
+    if (t.status === 'completed') {
+      totalRevenue += t.total;
+      totalTransactions++;
+    }
+  }
 
   return (
     <div className="space-y-6">
