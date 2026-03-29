@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useStore } from '../store';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -130,14 +130,22 @@ export function Packages() {
     }
   };
 
+  const productMap = useMemo(() => {
+    const map = new Map<string, typeof products[0]>();
+    for (const p of products) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [products]);
+
   // Calculate total cost of selected items
   const totalCost = selectedItems.reduce((sum, item) => {
-    const product = products.find((p) => p.id === item.productId);
+    const product = productMap.get(item.productId);
     return sum + (product?.costPrice || 0) * item.quantity;
   }, 0);
 
   const totalRetail = selectedItems.reduce((sum, item) => {
-    const product = products.find((p) => p.id === item.productId);
+    const product = productMap.get(item.productId);
     return sum + (product?.sellingPrice || 0) * item.quantity;
   }, 0);
 
@@ -175,7 +183,7 @@ export function Packages() {
           {packages.map((pkg) => {
             const items = packageItems.filter((pi) => pi.packageId === pkg.id);
             const cost = items.reduce((sum, item) => {
-              const product = products.find((p) => p.id === item.productId);
+              const product = productMap.get(item.productId);
               return sum + (product?.costPrice || 0) * item.quantity;
             }, 0);
             const profit = pkg.sellingPrice - cost;
@@ -201,7 +209,7 @@ export function Packages() {
                   {/* Package Items */}
                   <div className="space-y-2 mb-4">
                     {items.map((item) => {
-                      const product = products.find((p) => p.id === item.productId);
+                      const product = productMap.get(item.productId);
                       return (
                         <div
                           key={item.id}
@@ -327,7 +335,7 @@ export function Packages() {
               </label>
               <div className="space-y-2">
                 {selectedItems.map((item) => {
-                  const product = products.find((p) => p.id === item.productId);
+                  const product = productMap.get(item.productId);
                   return (
                     <div
                       key={item.productId}
